@@ -1,5 +1,11 @@
 package com.example.syncspace.ui.components
 
+import android.net.Uri
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.core.content.FileProvider
+import java.io.File
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -68,7 +74,7 @@ fun ChatInputBar(
     onSendVoice: (RecordedAudio) -> Unit,
     modifier: Modifier = Modifier,
     isBusy: Boolean = false,
-    onPhotoClick: () -> Unit = {},
+    onPhotoPicked: (Uri) -> Unit = {},
     onRecordingStart: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -122,6 +128,34 @@ fun ChatInputBar(
         if (granted) startRecording() else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    // --- Foto: galeri dan kamera ---
+    var photoMenuOpen by remember { mutableStateOf(false) }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) onPhotoPicked(uri) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCameraUri
+        if (success && uri != null) onPhotoPicked(uri)
+        pendingCameraUri = null
+    }
+
+    fun openCamera() {
+        try {
+            val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+            val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            toast(context, "Tidak bisa membuka kamera")
+        }
+    }
+
     // Timer + gelombang suara; otomatis berhenti dan terkirim di 60 detik
     LaunchedEffect(isRecording) {
         if (!isRecording) return@LaunchedEffect
@@ -168,7 +202,32 @@ fun ChatInputBar(
                     horizontalArrangement = Arrangement.spacedBy(15.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ActionChip(R.drawable.ic_image, "Foto", enabled = !isBusy, onClick = onPhotoClick)
+                    Box {
+                        ActionChip(R.drawable.ic_image, "Foto", enabled = !isBusy, onClick = { photoMenuOpen = true })
+                        DropdownMenu(
+                            expanded = photoMenuOpen,
+                            onDismissRequest = { photoMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Ambil foto") },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_camera), null, Modifier.size(20.dp)) },
+                                onClick = {
+                                    photoMenuOpen = false
+                                    openCamera()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Pilih dari galeri") },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_image), null, Modifier.size(20.dp)) },
+                                onClick = {
+                                    photoMenuOpen = false
+                                    galleryLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            )
+                        }
+                    }
                     ActionChip(R.drawable.ic_mic, "Pesan", enabled = !isBusy, onClick = { onMicClick() })
                     if (isBusy) {
                         Spacer(Modifier.weight(1f))

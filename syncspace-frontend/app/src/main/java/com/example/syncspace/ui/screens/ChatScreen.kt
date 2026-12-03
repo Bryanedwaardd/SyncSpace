@@ -1,5 +1,9 @@
 package com.example.syncspace.ui.screens
 
+import android.net.Uri
+import com.example.syncspace.ui.components.PhotoMessageBubble
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,13 +52,24 @@ private data class ChatMessage(
     val fromUser: Boolean,
     val audio: RecordedAudio? = null,
     val draft: TransactionDraft? = null,
-    val saved: Boolean = false
+    val saved: Boolean = false,
+    val isWelcome: Boolean = false,
+    val imageUri: Uri? = null
 )
 
 @Composable
 fun ChatScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
-    val messages = remember { mutableStateListOf<ChatMessage>() }
+    val messages = remember {
+        mutableStateListOf(
+            ChatMessage(
+                id = 0L,
+                text = "Hello, I’m Sync 👋 How can I help you today?",
+                fromUser = false,
+                isWelcome = true
+            )
+        )
+    }
     var isBusy by remember { mutableStateOf(false) }
     var nextId by remember { mutableLongStateOf(1L) }
     val listState = rememberLazyListState()
@@ -66,9 +81,19 @@ fun ChatScreen(onBackClick: () -> Unit) {
         text: String,
         fromUser: Boolean,
         audio: RecordedAudio? = null,
-        draft: TransactionDraft? = null
+        draft: TransactionDraft? = null,
+        imageUri: Uri? = null
     ) {
-        messages.add(ChatMessage(nextId++, text, fromUser, audio, draft))
+        messages.add(
+            ChatMessage(
+                id = nextId++,
+                text = text,
+                fromUser = fromUser,
+                audio = audio,
+                draft = draft,
+                imageUri = imageUri
+            )
+        )
     }
 
     // Balasan PALSU. Nanti diganti respons dari backend/ML.
@@ -115,7 +140,7 @@ fun ChatScreen(onBackClick: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .background(Color.White)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -124,40 +149,39 @@ fun ChatScreen(onBackClick: () -> Unit) {
                 tint = Black100
             )
             Spacer(Modifier.width(12.dp))
-            Text("Chat with Sync", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = PrimaryNavy)
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (messages.isEmpty()) {
-                Column(
-                    Modifier.align(Alignment.Center).padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("Mulai ngobrol dengan Sync", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Heading)
-                    Text(
-                        "Coba ketik: Beli kopi 35rb dan cheesecake 50rb",
-                        fontSize = 12.sp, color = BodyGray, textAlign = TextAlign.Center
-                    )
+            SyncAvatar(48.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Chat with Sync", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Heading)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF3BA935)))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sync siap membantu", fontSize = 12.sp, color = BodyGray)
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(messages, key = { it.id }) { message ->
-                        if (message.fromUser) {
-                            UserBubble(message, voicePlayer)
-                        } else {
-                            SyncMessage(
-                                message = message,
-                                onSave = { markSaved(message.id) },
-                                onEdit = {
-                                    Toast.makeText(context, "Fitur ubah belum tersedia (contoh)", Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                        }
+            }
+        }
+        // Garis tipis di bawah header
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFEAECF0)))
+
+        // Daftar pesan (mengisi ruang yang tersisa)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(messages, key = { it.id }) { message ->
+                    if (message.fromUser) {
+                        UserBubble(message, voicePlayer)
+                    } else {
+                        SyncMessage(
+                            message = message,
+                            onSave = { markSaved(message.id) },
+                            onEdit = {
+                                Toast.makeText(context, "Fitur ubah belum tersedia (contoh)", Toast.LENGTH_SHORT).show()
+                            }
+                        )
                     }
                 }
             }
@@ -170,6 +194,10 @@ fun ChatScreen(onBackClick: () -> Unit) {
                 addMessage("🎤 Pesan suara", fromUser = true, audio = audio)
                 fakeReply("Pesan suara diterima: ${audio.file.length() / 1024} KB")
             },
+            onPhotoPicked = { uri ->
+                addMessage("📷 Foto", fromUser = true, imageUri = uri)
+                fakeReply("(Contoh) Aku menemukan 2 transaksi dari struk ini.", sampleReceiptDraft())
+            },
             onRecordingStart = { voicePlayer.stop() }
         )
     }
@@ -179,8 +207,11 @@ fun ChatScreen(onBackClick: () -> Unit) {
 private fun UserBubble(message: ChatMessage, player: VoicePlayer) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         val audio = message.audio
+        val image = message.imageUri
         if (audio != null) {
             VoiceMessageBubble(message.id, audio, fromUser = true, player = player)
+        } else if (image != null) {
+            PhotoMessageBubble(image)
         } else {
             Text(
                 message.text,
@@ -203,7 +234,24 @@ private fun SyncMessage(message: ChatMessage, onSave: () -> Unit, onEdit: () -> 
             SyncAvatar()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Sync", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Heading)
-                Text(message.text, fontSize = 14.sp, lineHeight = 21.sp, color = BodyGray)
+                if (message.isWelcome) {
+                    Text(
+                        message.text,
+                        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF4B4B4B),
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = 0.dp, topEnd = 20.dp,
+                                    bottomEnd = 20.dp, bottomStart = 20.dp
+                                )
+                            )
+                            .background(Color.White)
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                    )
+                } else {
+                    Text(message.text, fontSize = 14.sp, lineHeight = 21.sp, color = BodyGray)
+                }
             }
         }
         val draft = message.draft
@@ -229,20 +277,13 @@ private fun SyncMessage(message: ChatMessage, onSave: () -> Unit, onEdit: () -> 
 }
 
 @Composable
-private fun SyncAvatar() {
-    Box(
-        Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF4D55CC), Color(0xFF7F7BD5)))),
-        contentAlignment = Alignment.Center
-    ) {
-        Image(
-            painterResource(R.drawable.ic_syncspace_logo), null,
-            Modifier.size(16.dp),
-            colorFilter = ColorFilter.tint(Color.White)
-        )
-    }
+private fun SyncAvatar(size: Dp = 32.dp) {
+    Image(
+        painter = painterResource(R.drawable.sync_avatar),
+        contentDescription = "Sync",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(size).clip(CircleShape)
+    )
 }
 
 // ---------------------------------------------------------------------------------------
@@ -285,3 +326,8 @@ private fun fakeParseTransaction(text: String): TransactionDraft? {
     if (items.isEmpty()) return null
     return TransactionDraft(guessCategory(items.map { it.name }), items)
 }
+
+private fun sampleReceiptDraft() = TransactionDraft(
+    "Food & Drinks",
+    listOf(TxItem("Nasi ayam", 25_000), TxItem("Es teh", 8_000))
+)
