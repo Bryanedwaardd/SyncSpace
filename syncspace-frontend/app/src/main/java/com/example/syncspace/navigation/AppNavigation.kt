@@ -18,6 +18,7 @@ import com.example.syncspace.ui.screens.LoginScreen
 import com.example.syncspace.ui.screens.OnboardingScreen
 import com.example.syncspace.ui.screens.RegisterScreen
 import com.example.syncspace.ui.screens.SplashScreen
+import com.example.syncspace.ui.screens.ChatScreen
 import com.example.syncspace.ui.screens.VerificationCodeScreen
 import kotlinx.coroutines.launch
 
@@ -27,7 +28,8 @@ enum class Screen {
     Login,
     Register,
     Verification,
-    ForgotPassword
+    ForgotPassword,
+    Chat
 }
 
 @Composable
@@ -153,6 +155,9 @@ fun AppNavigation() {
                     currentScreen = Screen.Login
                 },
                 onLoginClick = { currentScreen = Screen.Login }
+            )
+            Screen.Chat -> ChatScreen(
+                onBackClick = { currentScreen = Screen.Onboarding }
             )
         }
     }
