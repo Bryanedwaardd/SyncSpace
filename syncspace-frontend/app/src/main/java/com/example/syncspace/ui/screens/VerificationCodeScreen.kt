@@ -1,4 +1,4 @@
-package com.example.syncspace.ui.screens
+﻿package com.example.syncspace.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,15 +61,17 @@ fun VerificationCodeScreen(
     email: String = "",
     onBackClick: () -> Unit = {},
     onVerifyClick: (code: String) -> Unit = {},
-    onResendCodeClick: () -> Unit = {}
+    onResendCodeClick: () -> Unit = {},
+    errorMessage: String? = null
 ) {
     val colors = SyncSpaceThemeTokens.colors
     val otpDigits = remember { mutableStateListOf("", "", "", "") }
     val focusRequesters = remember { List(4) { FocusRequester() } }
     var timeLeftSeconds by remember { mutableIntStateOf(299) }
+    val canResend = timeLeftSeconds == 0
 
-    LaunchedEffect(Unit) {
-        while (timeLeftSeconds > 0) {
+    LaunchedEffect(timeLeftSeconds) {
+        if (timeLeftSeconds > 0) {
             delay(1000)
             timeLeftSeconds--
         }
@@ -114,7 +116,7 @@ fun VerificationCodeScreen(
                             modifier = Modifier.padding(start = 42.dp, end = 24.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(61.dp))
+                        Spacer(modifier = Modifier.height(48.dp))
 
                         Text(
                             text = "Verify Code",
@@ -153,7 +155,29 @@ fun VerificationCodeScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(56.dp))
+                        if (!errorMessage.isNullOrEmpty()) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 42.dp)
+                                    .fillMaxWidth()
+                                    .background(colors.red100.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = errorMessage,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    color = colors.red100,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(36.dp))
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -161,6 +185,7 @@ fun VerificationCodeScreen(
                         ) {
                             otpDigits.indices.forEach { index ->
                                 val digit = otpDigits[index]
+                                val boxBorderColor = if (!errorMessage.isNullOrEmpty()) colors.red100 else colors.primaryNavy
 
                                 Box(
                                     modifier = Modifier
@@ -169,7 +194,7 @@ fun VerificationCodeScreen(
                                         .background(Color.White)
                                         .border(
                                             width = 1.dp,
-                                            color = colors.primaryNavy,
+                                            color = boxBorderColor,
                                             shape = RoundedCornerShape(10.dp)
                                         ),
                                     contentAlignment = Alignment.Center
@@ -212,7 +237,7 @@ fun VerificationCodeScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 20.sp,
                                             lineHeight = 20.sp,
-                                            color = colors.black100,
+                                            color = if (!errorMessage.isNullOrEmpty()) colors.red100 else colors.black100,
                                             textAlign = TextAlign.Center
                                         ),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -262,8 +287,11 @@ fun VerificationCodeScreen(
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
-                                color = colors.primaryNavy,
-                                modifier = Modifier.clickable(onClick = onResendCodeClick)
+                                color = if (canResend) colors.primaryNavy else colors.black20,
+                                modifier = Modifier.clickable(enabled = canResend) {
+                                    timeLeftSeconds = 299
+                                    onResendCodeClick()
+                                }
                             )
                         }
 
