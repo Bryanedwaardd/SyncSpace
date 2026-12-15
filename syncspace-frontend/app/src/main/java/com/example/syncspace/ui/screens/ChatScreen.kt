@@ -124,6 +124,11 @@ fun ChatScreen(onBackClick: () -> Unit) {
         if (i >= 0) messages[i] = messages[i].copy(saved = true)
     }
 
+    fun updateDraft(id: Long, draft: TransactionDraft) {
+        val i = messages.indexOfFirst { it.id == id }
+        if (i >= 0) messages[i] = messages[i].copy(draft = draft)
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
@@ -178,9 +183,7 @@ fun ChatScreen(onBackClick: () -> Unit) {
                         SyncMessage(
                             message = message,
                             onSave = { markSaved(message.id) },
-                            onEdit = {
-                                Toast.makeText(context, "Fitur ubah belum tersedia (contoh)", Toast.LENGTH_SHORT).show()
-                            }
+                            onDraftChange = { updateDraft(message.id, it) }
                         )
                     }
                 }
@@ -228,7 +231,11 @@ private fun UserBubble(message: ChatMessage, player: VoicePlayer) {
 }
 
 @Composable
-private fun SyncMessage(message: ChatMessage, onSave: () -> Unit, onEdit: () -> Unit) {
+private fun SyncMessage(
+    message: ChatMessage,
+    onSave: () -> Unit,
+    onDraftChange: (TransactionDraft) -> Unit
+) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SyncAvatar()
@@ -260,7 +267,7 @@ private fun SyncMessage(message: ChatMessage, onSave: () -> Unit, onEdit: () -> 
                 draft = draft,
                 saved = message.saved,
                 onSave = onSave,
-                onEdit = onEdit
+                onDraftChange = onDraftChange
             )
             Text(
                 if (message.saved) "Transaksi tercatat." else "Belum disimpan. Konfirmasi dulu agar tercatat.",
