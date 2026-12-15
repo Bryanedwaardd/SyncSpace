@@ -3,9 +3,11 @@ package com.syncspace.backend.service;
 import com.syncspace.backend.entity.Schedule;
 import com.syncspace.backend.entity.User;
 import com.syncspace.backend.entity.Workspace;
+import com.syncspace.backend.entity.WorkspaceMember;
 import com.syncspace.backend.enums.TaskType;
 import com.syncspace.backend.repository.ScheduleRepository;
 import com.syncspace.backend.repository.UserRepository;
+import com.syncspace.backend.repository.WorkspaceMemberRepository;
 import com.syncspace.backend.repository.WorkspaceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,33 +23,33 @@ public class ScheduleService {
     private final ScheduleRepository scheduleRepository;
     private final WorkspaceRepository workspaceRepository;
     private final UserRepository userRepository;
+    private final WorkspaceMemberRepository workspaceMemberRepository;
     private final MlClientService mlClientService;
 
     public ScheduleService(ScheduleRepository scheduleRepository,
                            WorkspaceRepository workspaceRepository,
                            UserRepository userRepository,
-                           MlClientService mlClientService){
+                           WorkspaceMemberRepository workspaceMemberRepository,
+                           MlClientService mlClientService) {
         this.scheduleRepository = scheduleRepository;
         this.workspaceRepository = workspaceRepository;
         this.userRepository = userRepository;
+        this.workspaceMemberRepository = workspaceMemberRepository;
         this.mlClientService = mlClientService;
     }
 
     @Transactional
-    public Schedule parseAndSaveSchedule(Long workspaceId, Long userId, Long assignedToId, String rawText){
-        //1. panggil fastapi dengan method parseText() yang sudah ada (Map<String, Object>)
-
+    public Schedule parseAndSaveSchedule(Long workspaceId, Long userId, Long assignedToId, String rawText) {
         Map<String, Object> mlResult = mlClientService.parseText(rawText);
 
         Workspace workspace = workspaceRepository.findById(workspaceId)
-                .orElseThrow(()-> new RuntimeException("Workspace tidak ditemukan"));
+                .orElseThrow(() -> new RuntimeException("Workspace tidak ditemukan"));
         User creator = userRepository.findById(userId)
-                .orElseThrow(()-> new RuntimeException("User tidak ditemukan"));
+                .orElseThrow(() -> new RuntimeException("User tidak ditemukan"));
         User assignee = (assignedToId != null)
                 ? userRepository.findById(assignedToId).orElse(creator)
                 : creator;
 
-        //2. Ambil field dari Map hasil ML
         String type = mlResult.get("type") != null ? mlResult.get("type").toString() : "todo";
         String title = mlResult.get("title") != null ? mlResult.get("title").toString() : rawText;
         String dueDate = mlResult.get("due_date") != null ? mlResult.get("due_date").toString() : null;
@@ -98,6 +100,68 @@ public class ScheduleService {
         Schedule schedule = scheduleRepository.findById(scheduleId)
                 .orElseThrow(() -> new RuntimeException("Item tidak ditemukan"));
         schedule.setIsCompleted(!Boolean.TRUE.equals(schedule.getIsCompleted()));
+        return scheduleRepository.save(schedule);
+    }
+
+    // 5. Update To-Do / Schedule
+    @Transactional
+    public Schedule updateSchedule(Long scheduleId, Schedule updatedData) {
+        Schedule existing = scheduleRepository.findById(scheduleId)
+                .orElseThrow(() -> new RuntimeException("Item tidak ditemukan"));
+
+        if (updatedData.getTitle() != null) {
+            existing.setTitle(updatedData.getTitle());
+        }
+        if (updatedData.getTargetDate() != null) {
+            existing.setTargetDate(updatedData.getTargetDate());
+        }
+        if (updatedData.getStartTime() != null) {
+            existing.setStartTime(updatedData.getStartTime());
+        }
+        if (updatedData.getEndTime() != null) {
+            existing.setEndTime(updatedData.getEndTime());
+        }
+        if (updatedData.getTaskType() != null) {
+            existing.setTaskType(updatedData.getTaskType());
+        }
+        if (updatedData.getIsCompleted() != null) {
+            existing.setIsCompleted(updatedData.getIsCompleted());
+        }
+
+        return scheduleRepository.save(existing);
+    }
+
+    // 6. Delete To-Do / Schedule
+    @Transactional
+    public void deleteSchedule(Long scheduleId) {
+        if (!scheduleRepository.existsById(scheduleId)) {
+            throw new RuntimeException("Item tidak ditemukan");
+        }
+        scheduleRepository.deleteById(scheduleId);
+    }
+
+    // 7. Assign Task khusus ADMIN
+    @Transactional
+    public Schedule assignTask(Long scheduleId, Long adminUserId, Long targetUserId) {
+        Schedule schedule = scheduleRepository.findById(scheduleId)
+                .orElseThrow(() -> new RuntimeException("Item tidak ditemukan"));
+
+        Long workspaceId = schedule.getWorkspace().getId();
+
+        // Validasi apakah pengirim (adminUserId) adalah anggota & punya role ADMIN
+        WorkspaceMember requester = workspaceMemberRepository
+                .findByWorkspaceIdAndUserId(workspaceId, adminUserId)
+                .orElseThrow(() -> new RuntimeException("User bukan anggota workspace ini"));
+
+        if (requester.getRole() == null || !"ADMIN".equalsIgnoreCase(requester.getRole().toString())) {
+            throw new RuntimeException("Akses ditolak: Hanya ADMIN yang dapat meng-assign task");
+        }
+
+        // Pastikan target user ada di sistem
+        User targetUser = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new RuntimeException("Target user tidak ditemukan"));
+
+        schedule.setAssignedTo(targetUser);
         return scheduleRepository.save(schedule);
     }
 }
