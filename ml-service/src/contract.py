@@ -9,7 +9,7 @@ Kalau PM mengganti istilah, cukup ubah tabel di file ini.
 
 Format keluaran (selalu enam kunci, supaya mudah dibuat DTO di Java):
     {
-      "intent": "EXPENSE" | "INCOME" | "SCHEDULE",
+      "intent": "EXPENSE" | "INCOME" | "SCHEDULE" | "TODO",
       "category": "Food & Beverage" | ... | null,
       "amount": 25000 | null,
       "extracted_text": "Beli kopi 25rb",
@@ -26,6 +26,7 @@ INTENT_MAP = {
     "pengeluaran": "EXPENSE",
     "pemasukan": "INCOME",
     "jadwal": "SCHEDULE",
+    "todo": "TODO",
 }
 
 # "Lainnya" ada di pengeluaran DAN pemasukan, jadi tabelnya dipisah per intent.
@@ -54,6 +55,10 @@ CATEGORY_MAP = {
 INCLUDE_EXTRAS = True
 
 
+class UnknownIntentError(ValueError):
+    """Tipe hasil parser tidak ada di INTENT_MAP. Sengaja BUKAN diam-diam EXPENSE."""
+
+
 def _finish(out: dict) -> dict:
     if not INCLUDE_EXTRAS:
         out.pop("needs_confirmation", None)
@@ -71,7 +76,29 @@ def translate_category(intent: str, category: str | None) -> str | None:
 
 def from_assistant(result: dict, extracted_text: str) -> dict:
     """Hasil AssistantParser.parse() (teks / suara) -> format kontrak."""
-    intent = INTENT_MAP.get(result.get("type"), "EXPENSE")
+    rtype = result.get("type")
+    if rtype not in INTENT_MAP:
+        raise UnknownIntentError(f"tipe tidak dikenal: {rtype!r}")
+    intent = INTENT_MAP[rtype]
+
+    if intent == "TODO":
+        # hasil router: {raw_text, type, type_confidence, title, due_date, due_time}
+        # needs_confirmation SELALU false (keputusan: pengaman ada di UI, form bisa diedit)
+        return _finish({
+            "intent": intent,
+            "category": None,
+            "amount": None,
+            "extracted_text": extracted_text,
+            "needs_confirmation": False,
+            "event": {
+                "title": result.get("title"),
+                "date": result.get("due_date"),          # boleh null
+                "start_time": result.get("due_time"),    # boleh null
+                "end_time": None,
+                "missing": [],
+                "assumptions": [],
+            },
+        })
 
     if intent == "SCHEDULE":
         return _finish({

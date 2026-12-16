@@ -125,3 +125,43 @@ lalu langsung menghapusnya. Backend sebaiknya tidak menyimpan file mentah lebih 
 - Whisper dan EasyOCR adalah model pretrained, akurasinya turun pada audio berisik, aksen kuat, atau struk pudar dan miring.
 - Arah transaksi kadang ambigu ("bayar utang ke temen" vs "temen bayar utang").
 - Kategori yang tumpang tindih (nongkrong di kafe, beli laptop untuk kuliah) bisa salah. Itu sebabnya ada `needs_confirmation`.
+
+
+## Intent `TODO`
+
+`POST /api/v1/parse/text` kini juga bisa mengembalikan `intent: "TODO"` untuk
+kalimat berupa tugas yang harus dikerjakan (bukan acara dan bukan transaksi).
+
+Contoh request:
+```json
+{"text": "deadline laporan jarkom tanggal 12"}
+```
+
+Contoh response:
+```json
+{
+  "intent": "TODO",
+  "category": null,
+  "amount": null,
+  "extracted_text": "deadline laporan jarkom tanggal 12",
+  "needs_confirmation": false,
+  "event": {
+    "title": "Laporan jarkom",
+    "date": "2026-12-12",
+    "start_time": null,
+    "end_time": null,
+    "missing": [],
+    "assumptions": []
+  }
+}
+```
+
+Catatan untuk backend dan frontend:
+- Enam kunci tetap sama seperti intent lain. Judul dan deadline to-do ada di `event`.
+- `event.date` dan `event.start_time` **boleh `null`**: to-do tanpa deadline itu valid
+  (contoh: "beli buku statistik"). Jangan anggap `null` sebagai error.
+- `event.date` = deadline. `event.start_time` = jam deadline, bukan jam mulai acara.
+- `end_time` selalu `null`; `missing` dan `assumptions` selalu `[]` untuk TODO.
+- `needs_confirmation` untuk TODO selalu `false`. Mohon tampilkan draf to-do di form yang
+  bisa diedit sebelum disimpan. Klasifikasi tidak sempurna (to-do bisa terbaca sebagai
+  SCHEDULE atau EXPENSE), dan form itulah pengaman utamanya.
