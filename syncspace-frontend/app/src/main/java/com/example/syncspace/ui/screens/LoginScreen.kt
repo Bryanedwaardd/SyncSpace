@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -50,7 +51,8 @@ fun LoginScreen(
     onLoginClick: (email: String, password: String) -> Unit = { _, _ -> },
     onForgotPasswordClick: () -> Unit = {},
     onGoogleSignInClick: () -> Unit = {},
-    onRegisterClick: () -> Unit = {}
+    onRegisterClick: () -> Unit = {},
+    errorMessage: String? = null
 ) {
     val colors = SyncSpaceThemeTokens.colors
     var emailOrUsername by remember { mutableStateOf("") }
@@ -90,7 +92,27 @@ fun LoginScreen(
                             modifier = Modifier.padding(start = 42.dp, end = 24.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(39.dp))
+                        Spacer(modifier = Modifier.height(28.dp))
+
+                        if (!errorMessage.isNullOrEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 6.dp)
+                                    .background(colors.red100.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = errorMessage,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    color = colors.red100
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
 
                         Column(
                             modifier = Modifier
@@ -104,6 +126,7 @@ fun LoginScreen(
                                 placeholder = "Enter your gmail or username",
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 isValid = emailOrUsername.isNotEmpty(),
+                                isError = !errorMessage.isNullOrEmpty(),
                                 showClearIcon = true
                             )
 
@@ -117,6 +140,7 @@ fun LoginScreen(
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                 isValid = password.isNotEmpty(),
+                                isError = !errorMessage.isNullOrEmpty(),
                                 showClearIcon = false
                             )
 

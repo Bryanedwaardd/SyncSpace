@@ -17,6 +17,8 @@ interface SyncSpaceApiService {
 }
 
 object RetrofitClient {
+    private const val USE_MOCK = false
+
     private const val BASE_URL = "http://10.68.109.253:8080/"
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
@@ -27,7 +29,7 @@ object RetrofitClient {
         .addInterceptor(loggingInterceptor)
         .build()
 
-    val apiService: SyncSpaceApiService by lazy {
+    private val realApiService: SyncSpaceApiService by lazy {
         Retrofit.Builder()
             .baseUrl(BASE_URL)
             .client(httpClient)
@@ -35,4 +37,32 @@ object RetrofitClient {
             .build()
             .create(SyncSpaceApiService::class.java)
     }
+
+    private val mockApiService: SyncSpaceApiService = object : SyncSpaceApiService {
+        override suspend fun register(request: RegisterRequest): Response<AuthResponse> {
+            return Response.success(
+                AuthResponse(
+                    token = "mock-token",
+                    userId = 1L,
+                    name = request.name,
+                    email = request.email
+                )
+            )
+        }
+
+        override suspend fun login(request: LoginRequest): Response<AuthResponse> {
+            val derivedName = request.email.trim().substringBefore("@").ifBlank { "Username" }
+            return Response.success(
+                AuthResponse(
+                    token = "mock-token",
+                    userId = 1L,
+                    name = derivedName,
+                    email = request.email
+                )
+            )
+        }
+    }
+
+    val apiService: SyncSpaceApiService
+        get() = if (USE_MOCK) mockApiService else realApiService
 }
