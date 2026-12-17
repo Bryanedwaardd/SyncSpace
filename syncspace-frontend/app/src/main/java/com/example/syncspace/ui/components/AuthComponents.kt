@@ -94,12 +94,20 @@ fun AuthUnderlineTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     isValid: Boolean = value.isNotEmpty(),
+    isError: Boolean = false,
+    errorMessage: String? = null,
     showClearIcon: Boolean = true,
     onClearClick: () -> Unit = { onValueChange("") }
 ) {
     val colors = SyncSpaceThemeTokens.colors
     var isFocused by remember { mutableStateOf(false) }
-    val showActiveUnderline = isFocused || isValid
+
+    val underlineColor = when {
+        isError -> colors.red100
+        isFocused || isValid -> colors.green100
+        else -> colors.black20
+    }
+    val underlineHeight = if (isError || isFocused || isValid) 2.dp else 1.dp
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -109,7 +117,7 @@ fun AuthUnderlineTextField(
             fontSize = 10.sp,
             lineHeight = 16.sp,
             letterSpacing = 1.sp,
-            color = colors.black100
+            color = if (isError) colors.red100 else colors.black100
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -152,7 +160,7 @@ fun AuthUnderlineTextField(
                     keyboardOptions = keyboardOptions,
                     keyboardActions = keyboardActions,
                     singleLine = true,
-                    cursorBrush = SolidColor(colors.black100)
+                    cursorBrush = SolidColor(if (isError) colors.red100 else colors.black100)
                 )
             }
 
@@ -177,8 +185,20 @@ fun AuthUnderlineTextField(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (showActiveUnderline) 2.dp else 1.dp)
-                    .background(if (showActiveUnderline) colors.green100 else colors.black20)
+                    .height(underlineHeight)
+                    .background(underlineColor)
+            )
+        }
+
+        if (isError && !errorMessage.isNullOrEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = errorMessage,
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = colors.red100
             )
         }
     }
