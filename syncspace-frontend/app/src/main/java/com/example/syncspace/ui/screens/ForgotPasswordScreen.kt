@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -45,7 +46,8 @@ fun ForgotPasswordScreen(
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onSendResetLinkClick: (email: String) -> Unit = {},
-    onLoginClick: () -> Unit = {}
+    onLoginClick: () -> Unit = {},
+    errorMessage: String? = null
 ) {
     val colors = SyncSpaceThemeTokens.colors
     var emailAddress by remember { mutableStateOf("") }
@@ -86,6 +88,26 @@ fun ForgotPasswordScreen(
 
                         Spacer(modifier = Modifier.height(28.dp))
 
+                        if (!errorMessage.isNullOrEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 28.dp, vertical = 6.dp)
+                                    .background(colors.red100.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = errorMessage,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    color = colors.red100
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -109,6 +131,7 @@ fun ForgotPasswordScreen(
                                 placeholder = "Enter your email address",
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 isValid = emailAddress.contains("@"),
+                                isError = !errorMessage.isNullOrEmpty(),
                                 showClearIcon = true
                             )
                         }
