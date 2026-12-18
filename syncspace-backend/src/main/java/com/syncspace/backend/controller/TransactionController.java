@@ -60,4 +60,10 @@ public class TransactionController {
     public ResponseEntity<List<Transaction>> getByWorkspace(@PathVariable Long workspaceId) {
         return ResponseEntity.ok(transactionService.getTransactionsByWorkspace(workspaceId));
     }
+
+    // 6. Ringkasan saldo kas per workspace
+    @GetMapping("/workspace/{workspaceId}/summary")
+    public ResponseEntity<?> getWorkspaceSummary(@PathVariable Long workspaceId) {
+        return ResponseEntity.ok(transactionService.getWorkspaceSummary(workspaceId));
+    }
 }
