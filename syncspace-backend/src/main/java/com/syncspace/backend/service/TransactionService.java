@@ -63,7 +63,7 @@ public class TransactionService {
     }
 
     // Helper: Mapping hasil JSON Python FastAPI ke Entity Transaction
-    private Transaction saveFromMlResult(Long workspaceId, Long userId, String rawText, Map<String, Object> mlResult) {
+    public Transaction saveFromMlResult(Long workspaceId, Long userId, String rawText, Map<String, Object> mlResult) {
         Workspace workspace = workspaceRepository.findById(workspaceId)
                 .orElseThrow(() -> new RuntimeException("Workspace tidak ditemukan dengan ID: " + workspaceId));
         User user = userRepository.findById(userId)
@@ -108,5 +108,30 @@ public class TransactionService {
 
     public List<Transaction> getTransactionsByWorkspace(Long workspaceId) {
         return transactionRepository.findByWorkspaceId(workspaceId);
+    }
+
+    public Map<String, Object> getWorkspaceSummary(Long workspaceId) {
+        List<Transaction> transactions = transactionRepository.findByWorkspaceId(workspaceId);
+
+        BigDecimal totalIncome = BigDecimal.ZERO;
+        BigDecimal totalExpense = BigDecimal.ZERO;
+
+        for (Transaction tx : transactions) {
+            if (tx.getAmount() == null) continue;
+            if (tx.getType() == TransactionType.INCOME) {
+                totalIncome = totalIncome.add(tx.getAmount());
+            } else if (tx.getType() == TransactionType.EXPENSE) {
+                totalExpense = totalExpense.add(tx.getAmount());
+            }
+        }
+
+        BigDecimal balance = totalIncome.subtract(totalExpense);
+
+        return Map.of(
+                "workspaceId", workspaceId,
+                "totalIncome", totalIncome,
+                "totalExpense", totalExpense,
+                "balance", balance
+        );
     }
 }

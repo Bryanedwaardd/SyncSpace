@@ -1,6 +1,7 @@
 package com.syncspace.backend.controller;
 
 import com.syncspace.backend.entity.Schedule;
+import com.syncspace.backend.enums.TaskType;
 import com.syncspace.backend.service.ScheduleService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,15 +12,31 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/schedules")
 public class ScheduleController {
+
     private final ScheduleService scheduleService;
 
     public ScheduleController(ScheduleService scheduleService) {
         this.scheduleService = scheduleService;
     }
 
-    // 1. Input To-Do / Schedule via Teks Chat
+    // 1. Input manual (To-Do / Calendar Event)
+    @PostMapping
+    public ResponseEntity<Schedule> createSchedule(@RequestBody Schedule schedule) {
+        Schedule saved = scheduleService.createSchedule(schedule);
+        return new ResponseEntity<>(saved, HttpStatus.CREATED);
+    }
+
+    // 2. Ambil daftar jadwal per workspace (filter opsional: ?type=TODO_LIST atau ?type=CALENDAR_EVENT)
+    @GetMapping("/workspace/{workspaceId}")
+    public ResponseEntity<List<Schedule>> getSchedulesByWorkspace(
+            @PathVariable Long workspaceId,
+            @RequestParam(required = false) TaskType type) {
+        return ResponseEntity.ok(scheduleService.getSchedulesByWorkspace(workspaceId, type));
+    }
+
+    // 3. Input teks chat -> ML FastAPI (/parse)
     @PostMapping("/parse-text")
-    public ResponseEntity<Schedule> parseAndSaveSchedule(
+    public ResponseEntity<Schedule> parseText(
             @RequestParam Long workspaceId,
             @RequestParam Long userId,
             @RequestParam(required = false) Long assignedTo,
@@ -28,40 +45,28 @@ public class ScheduleController {
         return new ResponseEntity<>(saved, HttpStatus.CREATED);
     }
 
-    // 2. Input Manual
-    @PostMapping
-    public ResponseEntity<Schedule> createSchedule(@RequestBody Schedule schedule) {
-        return new ResponseEntity<>(scheduleService.createManualSchedule(schedule), HttpStatus.CREATED);
-    }
-
-    // 3. Ambil Semua To-Do & Schedule per Workspace
-    @GetMapping("/workspace/{workspaceId}")
-    public ResponseEntity<List<Schedule>> getSchedulesByWorkspace(@PathVariable Long workspaceId) {
-        return ResponseEntity.ok(scheduleService.getSchedulesByWorkspace(workspaceId));
-    }
-
-    // 4. Toggle Checklist Selesai / Belum
-    @PatchMapping("/{id}/toggle-complete")
-    public ResponseEntity<Schedule> toggleComplete(@PathVariable Long id) {
-        return ResponseEntity.ok(scheduleService.toggleComplete(id));
-    }
-
-    // 5. Update To-Do / Schedule
+    // 4. Edit jadwal / tugas
     @PutMapping("/{id}")
     public ResponseEntity<Schedule> updateSchedule(
             @PathVariable Long id,
-            @RequestBody Schedule updatedData) {
-        return ResponseEntity.ok(scheduleService.updateSchedule(id, updatedData));
+            @RequestBody Schedule updatedSchedule) {
+        return ResponseEntity.ok(scheduleService.updateSchedule(id, updatedSchedule));
     }
 
-    // 6. Delete To-Do / Schedule
+    // 5. Hapus jadwal / tugas
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteSchedule(@PathVariable Long id) {
         scheduleService.deleteSchedule(id);
         return ResponseEntity.noContent().build();
     }
 
-    // 7. Assign Task khusus ADMIN
+    // 6. Toggle checklist selesai/belum
+    @PatchMapping("/{id}/toggle-complete")
+    public ResponseEntity<Schedule> toggleComplete(@PathVariable Long id) {
+        return ResponseEntity.ok(scheduleService.toggleComplete(id));
+    }
+
+    // 7. Assign task ke member (khusus ADMIN workspace)
     @PatchMapping("/{id}/assign")
     public ResponseEntity<Schedule> assignTask(
             @PathVariable Long id,
