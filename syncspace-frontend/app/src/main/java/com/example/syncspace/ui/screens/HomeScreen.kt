@@ -253,6 +253,7 @@ internal fun HomeTopBar(
                     )
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color.White)
+                    .border(0.75.dp, colors.black10, RoundedCornerShape(20.dp))
                     .clickable(onClick = onWorkspaceClick)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),

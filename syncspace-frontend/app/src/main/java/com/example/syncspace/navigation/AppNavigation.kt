@@ -24,6 +24,16 @@ import com.example.syncspace.ui.screens.SplashScreen
 import com.example.syncspace.ui.screens.ChatScreen
 import com.example.syncspace.ui.screens.VerificationCodeScreen
 import kotlinx.coroutines.launch
+import com.example.syncspace.ui.screens.IncomeTrackerScreen
+import com.example.syncspace.ui.screens.IncomeTransaction
+import com.example.syncspace.ui.screens.AddIncomeScreen
+import com.example.syncspace.ui.screens.AddSavingGoalScreen
+import com.example.syncspace.ui.screens.IncomeWorkspace
+import com.example.syncspace.ui.screens.SavingGoalDetailScreen
+import com.example.syncspace.ui.screens.SavingsGoalItem
+import com.example.syncspace.ui.screens.TransactionHistoryScreen
+import com.example.syncspace.ui.screens.TransactionSort
+import com.example.syncspace.ui.screens.formatRupiah
 
 enum class Screen {
     Splash,
@@ -33,7 +43,12 @@ enum class Screen {
     Verification,
     ForgotPassword,
     Chat,
-    Main
+    Main,
+    IncomeTracker,
+    AddIncome,
+    AddGoal,
+    SavingGoalDetail,
+    TransactionHistory
 }
 
 @Composable
@@ -41,7 +56,15 @@ fun AppNavigation() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var currentScreen by remember { mutableStateOf(Screen.Splash) }
+    var currentScreen by remember { mutableStateOf(Screen.IncomeTracker) }
+    var activeWorkspace by remember {
+        mutableStateOf(IncomeWorkspace.PERSONAL)
+    }
+    val incomeTransactions = remember { mutableStateListOf<IncomeTransaction>() }
+    val savingsGoals = remember { mutableStateListOf<SavingsGoalItem>() }
+    var selectedGoalId by remember { mutableStateOf<String?>(null) }
+    var editingIncomeTransaction by remember { mutableStateOf<IncomeTransaction?>(null) }
+    var historyInitialSort by remember { mutableStateOf(TransactionSort.INCOME) }
     var userEmail by remember { mutableStateOf("") }
     var loggedInUserName by remember { mutableStateOf("") }
     var verificationSource by remember { mutableStateOf(Screen.Register) }
@@ -193,7 +216,7 @@ fun AppNavigation() {
                             Toast.makeText(context, "Registration verified! Please log in.", Toast.LENGTH_SHORT).show()
                             currentScreen = Screen.Login
                         } else {
-                            currentScreen = Screen.Main
+                            currentScreen = Screen.IncomeTracker
                         }
                     }
                 },
@@ -238,6 +261,155 @@ fun AppNavigation() {
             Screen.Chat -> ChatScreen(
                 onBackClick = { currentScreen = Screen.Onboarding }
             )
+            Screen.IncomeTracker -> IncomeTrackerScreen(
+                workspaceType = activeWorkspace,
+                transactions = incomeTransactions,
+                savingsGoals = savingsGoals,
+                onWorkspaceChange = { selectedWorkspace ->
+                    activeWorkspace = selectedWorkspace
+                },
+                onAddIncomeClick = {
+                    editingIncomeTransaction = null
+                    currentScreen = Screen.AddIncome
+                },
+                onAddGoalClick = {
+                    currentScreen = Screen.AddGoal
+                },
+                onGoalClick = { goal ->
+                    selectedGoalId = goal.id
+                    currentScreen = Screen.SavingGoalDetail
+                },
+                onViewHistoryClick = {
+                    historyInitialSort = TransactionSort.INCOME
+                    currentScreen = Screen.TransactionHistory
+                }
+            )
+
+            Screen.AddIncome -> AddIncomeScreen(
+                workspaceType = activeWorkspace,
+                initialTransaction = editingIncomeTransaction,
+                onBackClick = {
+                    val wasEditing = editingIncomeTransaction != null
+                    editingIncomeTransaction = null
+                    currentScreen = if (wasEditing) Screen.TransactionHistory else Screen.IncomeTracker
+                },
+                onSave = { amount, category, date, note ->
+                    val editing = editingIncomeTransaction
+                    if (editing != null) {
+                        val index = incomeTransactions.indexOfFirst { it.id == editing.id }
+                        if (index >= 0) {
+                            incomeTransactions[index] = editing.copy(
+                                title = category,
+                                category = category,
+                                amount = amount,
+                                date = date,
+                                note = note.trim()
+                            )
+                        }
+                        editingIncomeTransaction = null
+                        Toast.makeText(
+                            context,
+                            "Income updated: ${formatRupiah(amount)}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        currentScreen = Screen.TransactionHistory
+                    } else {
+                        incomeTransactions.add(
+                            0,
+                            IncomeTransaction(
+                                id = "tx_${System.currentTimeMillis()}",
+                                title = category,
+                                category = category,
+                                amount = amount,
+                                date = date,
+                                note = note.trim()
+                            )
+                        )
+                        Toast.makeText(
+                            context,
+                            "Income added: ${formatRupiah(amount)}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        currentScreen = Screen.IncomeTracker
+                    }
+                }
+            )
+
+            Screen.AddGoal -> AddSavingGoalScreen(
+                workspaceType = activeWorkspace,
+                onWorkspaceChange = { selectedWorkspace ->
+                    activeWorkspace = selectedWorkspace
+                },
+                onBackClick = {
+                    currentScreen = Screen.IncomeTracker
+                },
+                onCreateGoal = { newGoal ->
+                    savingsGoals.add(0, newGoal)
+                    Toast.makeText(
+                        context,
+                        "Saving goal created: ${newGoal.title}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    currentScreen = Screen.IncomeTracker
+                }
+            )
+
+            Screen.SavingGoalDetail -> {
+                val activeGoal = savingsGoals.firstOrNull { it.id == selectedGoalId }
+                if (activeGoal != null) {
+                    SavingGoalDetailScreen(
+                        goal = activeGoal,
+                        workspaceType = activeWorkspace,
+                        onWorkspaceChange = { selectedWorkspace ->
+                            activeWorkspace = selectedWorkspace
+                        },
+                        onBackClick = {
+                            currentScreen = Screen.IncomeTracker
+                        },
+                        onSaveContribution = { amount, _, _ ->
+                            val index = savingsGoals.indexOfFirst { it.id == activeGoal.id }
+                            if (index >= 0) {
+                                savingsGoals[index] = savingsGoals[index].copy(
+                                    currentAmount = savingsGoals[index].currentAmount + amount
+                                )
+                            }
+                            Toast.makeText(
+                                context,
+                                "Saved ${formatRupiah(amount)} to ${activeGoal.title}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            currentScreen = Screen.IncomeTracker
+                        }
+                    )
+                } else {
+                    currentScreen = Screen.IncomeTracker
+                }
+            }
+            Screen.TransactionHistory -> TransactionHistoryScreen(
+                workspaceType = activeWorkspace,
+                transactions = incomeTransactions,
+                initialSort = historyInitialSort,
+                onWorkspaceChange = { selectedWorkspace ->
+                    activeWorkspace = selectedWorkspace
+                },
+                onBackClick = {
+                    currentScreen = Screen.IncomeTracker
+                },
+                onEditTransaction = { tx ->
+                    editingIncomeTransaction = tx
+                    currentScreen = Screen.AddIncome
+                },
+                onDeleteTransaction = { txId ->
+                    incomeTransactions.removeAll { it.id == txId }
+                    Toast.makeText(
+                        context,
+                        "Transaction deleted",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
         }
     }
 }
+
+
