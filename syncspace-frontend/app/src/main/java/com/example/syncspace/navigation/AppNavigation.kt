@@ -56,7 +56,7 @@ fun AppNavigation() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var currentScreen by remember { mutableStateOf(Screen.IncomeTracker) }
+    var currentScreen by remember { mutableStateOf(Screen.Splash) }
     var activeWorkspace by remember {
         mutableStateOf(IncomeWorkspace.PERSONAL)
     }
