@@ -71,12 +71,15 @@ private val GoalInfoBg = Color(0xFFEFEEFF)
 @Composable
 fun AddSavingGoalScreen(
     workspaceType: IncomeWorkspace,
+    workspaceName: String? = null,
+    onWorkspaceClick: (() -> Unit)? = null,
     onWorkspaceChange: (IncomeWorkspace) -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onBackClick: () -> Unit,
     onCreateGoal: (SavingsGoalItem) -> Unit
 ) {
     val isTeam = workspaceType == IncomeWorkspace.TEAM
+    val resolvedWorkspaceName = workspaceName ?: if (isTeam) "Team" else "Personal"
 
     var goalName by remember { mutableStateOf("") }
     var targetAmountText by remember { mutableStateOf("") }
@@ -149,11 +152,15 @@ fun AddSavingGoalScreen(
             .statusBarsPadding()
     ) {
         HomeTopBar(
-            workspaceName = if (isTeam) "Team" else "Personal",
+            workspaceName = resolvedWorkspaceName,
             onWorkspaceClick = {
-                onWorkspaceChange(
-                    if (isTeam) IncomeWorkspace.PERSONAL else IncomeWorkspace.TEAM
-                )
+                if (onWorkspaceClick != null) {
+                    onWorkspaceClick()
+                } else {
+                    onWorkspaceChange(
+                        if (isTeam) IncomeWorkspace.PERSONAL else IncomeWorkspace.TEAM
+                    )
+                }
             },
             onNotificationClick = onNotificationClick
         )

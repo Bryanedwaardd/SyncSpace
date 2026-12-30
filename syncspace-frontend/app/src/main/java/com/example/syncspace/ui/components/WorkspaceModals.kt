@@ -1,5 +1,7 @@
 package com.example.syncspace.ui.components
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,9 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.syncspace.R
+import com.example.syncspace.ui.screens.AvatarCircle
 import com.example.syncspace.ui.screens.TaskItem
 import com.example.syncspace.ui.theme.SyncSpaceThemeTokens
 
@@ -66,7 +72,8 @@ data class WorkspaceItem(
     val members: List<TeamMember> = emptyList(),
     val inviteCode: String = "SYNC123",
     val pushNotificationsEnabled: Boolean = true,
-    val photoUri: String? = null
+    val photoUri: String? = null,
+    val requireAdminApproval: Boolean = false
 )
 
 enum class WorkspaceModalState {
@@ -86,7 +93,8 @@ fun WorkspaceDialogHost(
     onOpenCreate: () -> Unit,
     onOpenJoin: () -> Unit,
     onCreateWorkspace: (name: String, calendarEnabled: Boolean, tasksEnabled: Boolean, financeEnabled: Boolean) -> Unit,
-    onJoinWorkspace: (inviteCode: String) -> Unit
+    onJoinWorkspace: (inviteCode: String) -> Unit,
+    onCreateWorkspaceWithDetails: ((name: String, calendarEnabled: Boolean, tasksEnabled: Boolean, financeEnabled: Boolean, photoUri: String?, requireAdminApproval: Boolean) -> Unit)? = null
 ) {
     if (modalState == WorkspaceModalState.None) return
 
@@ -111,7 +119,13 @@ fun WorkspaceDialogHost(
 
                 WorkspaceModalState.Create -> CreateWorkspaceCard(
                     onDismiss = onDismiss,
-                    onCreateSubmit = onCreateWorkspace
+                    onCreateSubmit = { name, cal, tasks, finance, photoUri, requireApproval ->
+                        if (onCreateWorkspaceWithDetails != null) {
+                            onCreateWorkspaceWithDetails(name, cal, tasks, finance, photoUri, requireApproval)
+                        } else {
+                            onCreateWorkspace(name, cal, tasks, finance)
+                        }
+                    }
                 )
 
                 WorkspaceModalState.Join -> JoinWorkspaceCard(
@@ -220,12 +234,20 @@ private fun SelectWorkspaceCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(33.dp)
-                                .clip(CircleShape)
-                                .background(colors.dividerLineGray)
-                        )
+                        if (!workspace.photoUri.isNullOrBlank()) {
+                            AvatarCircle(
+                                photoUri = workspace.photoUri,
+                                size = 33.dp,
+                                onClick = { onSelectWorkspace(workspace) }
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(33.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.dividerLineGray)
+                            )
+                        }
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -332,16 +354,30 @@ private fun SelectWorkspaceCard(
 @Composable
 private fun CreateWorkspaceCard(
     onDismiss: () -> Unit,
-    onCreateSubmit: (String, Boolean, Boolean, Boolean) -> Unit
+    onCreateSubmit: (String, Boolean, Boolean, Boolean, String?, Boolean) -> Unit
 ) {
     val colors = SyncSpaceThemeTokens.colors
     var workspaceName by remember { mutableStateOf("") }
+    var photoUri by remember { mutableStateOf<String?>(null) }
     var calendarEnabled by remember { mutableStateOf(true) }
     var tasksEnabled by remember { mutableStateOf(true) }
     var financeEnabled by remember { mutableStateOf(true) }
+    var requireAdminApproval by remember { mutableStateOf(false) }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            photoUri = uri.toString()
+        }
+    }
 
     ModalCardContainer {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -364,6 +400,80 @@ private fun CreateWorkspaceCard(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // WORKSPACE ICON PICKER
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!photoUri.isNullOrBlank()) {
+                    AvatarCircle(
+                        photoUri = photoUri,
+                        size = 52.dp,
+                        onClick = { imagePickerLauncher.launch("image/*") }
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(colors.badgeBgSoft)
+                            .border(1.dp, colors.borderPeriwinkle, CircleShape)
+                            .clickable { imagePickerLauncher.launch("image/*") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_camera),
+                            contentDescription = "Upload workspace icon",
+                            modifier = Modifier.size(22.dp),
+                            colorFilter = ColorFilter.tint(colors.primaryBlue)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "Workspace Icon",
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = colors.headingNavy
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (photoUri != null) "Change photo" else "Upload image",
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            color = colors.primaryBlue,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { imagePickerLauncher.launch("image/*") }
+                        )
+                        if (photoUri != null) {
+                            Text(
+                                text = "Remove",
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                color = colors.red100,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { photoUri = null }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             Text(
                 text = "Workspace Name",
@@ -450,6 +560,76 @@ private fun CreateWorkspaceCard(
                 )
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // JOIN APPROVAL SETTING
+            Text(
+                text = "Join Settings",
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = colors.headingNavy
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (requireAdminApproval) colors.badgeBgSoft else Color.White)
+                    .border(
+                        width = 1.dp,
+                        color = if (requireAdminApproval) colors.borderPeriwinkle else colors.black10,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { requireAdminApproval = !requireAdminApproval }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Require admin approval",
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        color = if (requireAdminApproval) colors.primaryNavy else colors.headingNavy
+                    )
+                    Text(
+                        text = "New members wait for approval before joining",
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 11.sp,
+                        color = colors.textSlateGray
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Custom compact SyncSpace toggle
+                Box(
+                    modifier = Modifier
+                        .width(42.dp)
+                        .height(24.dp)
+                        .clip(CircleShape)
+                        .background(if (requireAdminApproval) colors.primaryNavy else Color(0xFFD1D5DB))
+                        .padding(3.dp),
+                    contentAlignment = if (requireAdminApproval) Alignment.CenterEnd else Alignment.CenterStart
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .shadow(1.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             Box(
@@ -463,7 +643,9 @@ private fun CreateWorkspaceCard(
                             workspaceName.trim(),
                             calendarEnabled,
                             tasksEnabled,
-                            financeEnabled
+                            financeEnabled,
+                            photoUri,
+                            requireAdminApproval
                         )
                     },
                 contentAlignment = Alignment.Center
@@ -517,22 +699,21 @@ private fun WorkspaceFeatureRow(
 
         Box(
             modifier = Modifier
-                .size(16.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .size(20.dp)
+                .clip(RoundedCornerShape(6.dp))
                 .background(if (checked) colors.primaryNavy else Color.White)
                 .border(
                     width = 1.5.dp,
                     color = if (checked) colors.primaryNavy else colors.black20,
-                    shape = RoundedCornerShape(4.dp)
+                    shape = RoundedCornerShape(6.dp)
                 ),
             contentAlignment = Alignment.Center
         ) {
             if (checked) {
-                Text(
-                    text = "\u2713",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                Image(
+                    painter = painterResource(id = R.drawable.ic_check_white),
+                    contentDescription = "Selected",
+                    modifier = Modifier.size(11.dp)
                 )
             }
         }

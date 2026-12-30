@@ -29,7 +29,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,15 +128,22 @@ fun IncomeTrackerScreen(
     workspaceType: IncomeWorkspace,
     onWorkspaceChange: (IncomeWorkspace) -> Unit,
     onAddIncomeClick: () -> Unit,
+    workspaceName: String? = null,
+    onWorkspaceClick: (() -> Unit)? = null,
     transactions: List<IncomeTransaction> = emptyList(),
     savingsGoals: List<SavingsGoalItem> = emptyList(),
     onExpenseTabClick: () -> Unit = {},
     onAddGoalClick: () -> Unit = {},
     onGoalClick: (SavingsGoalItem) -> Unit = {},
     onViewHistoryClick: () -> Unit = {},
+    onEditTransaction: (IncomeTransaction) -> Unit = {},
+    onDeleteTransaction: (String) -> Unit = {},
     onNotificationClick: () -> Unit = {}
 ) {
     val isTeam = workspaceType == IncomeWorkspace.TEAM
+    val resolvedWorkspaceName = workspaceName ?: if (isTeam) "Team" else "Personal"
+    var summaryTransaction by remember { mutableStateOf<IncomeTransaction?>(null) }
+    var deleteConfirmTransaction by remember { mutableStateOf<IncomeTransaction?>(null) }
     val currentMonthLabel = remember {
         SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(Date())
     }
@@ -175,12 +185,16 @@ fun IncomeTrackerScreen(
             .statusBarsPadding()
     ) {
         HomeTopBar(
-            workspaceName = if (isTeam) "Team" else "Personal",
+            workspaceName = resolvedWorkspaceName,
             onWorkspaceClick = {
-                onWorkspaceChange(
-                    if (isTeam) IncomeWorkspace.PERSONAL
-                    else IncomeWorkspace.TEAM
-                )
+                if (onWorkspaceClick != null) {
+                    onWorkspaceClick()
+                } else {
+                    onWorkspaceChange(
+                        if (isTeam) IncomeWorkspace.PERSONAL
+                        else IncomeWorkspace.TEAM
+                    )
+                }
             },
             onNotificationClick = onNotificationClick
         )
@@ -484,17 +498,12 @@ fun IncomeTrackerScreen(
                 )
 
                 SurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         if (transactions.isEmpty()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 22.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -516,17 +525,26 @@ fun IncomeTrackerScreen(
                             }
                         } else {
                             transactions.forEachIndexed { index, tx ->
-                                TransactionRow(transaction = tx)
-                                if (index < transactions.lastIndex) {
-                                    HorizontalDivider(thickness = 1.dp, color = DividerLight)
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        thickness = 1.dp,
+                                        color = DividerLight
+                                    )
                                 }
+                                HistoryTransactionRow(
+                                    transaction = tx,
+                                    onRowClick = { summaryTransaction = tx },
+                                    onEditClick = { onEditTransaction(tx) },
+                                    onDeleteClick = { deleteConfirmTransaction = tx }
+                                )
                             }
                         }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 2.dp),
+                                .padding(top = 4.dp, bottom = 14.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -547,6 +565,33 @@ fun IncomeTrackerScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    summaryTransaction?.let { tx ->
+        TransactionSummaryDialog(
+            transaction = tx,
+            workspaceLabel = resolvedWorkspaceName,
+            onDismiss = { summaryTransaction = null },
+            onEditClick = {
+                summaryTransaction = null
+                onEditTransaction(tx)
+            },
+            onDeleteClick = {
+                summaryTransaction = null
+                deleteConfirmTransaction = tx
+            }
+        )
+    }
+
+    deleteConfirmTransaction?.let { tx ->
+        TransactionDeleteConfirmDialog(
+            transaction = tx,
+            onDismiss = { deleteConfirmTransaction = null },
+            onConfirmDelete = {
+                deleteConfirmTransaction = null
+                onDeleteTransaction(tx.id)
+            }
+        )
     }
 }
 

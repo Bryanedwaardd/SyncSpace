@@ -89,6 +89,8 @@ fun TransactionHistoryScreen(
     workspaceType: IncomeWorkspace,
     transactions: List<IncomeTransaction>,
     initialSort: TransactionSort = TransactionSort.INCOME,
+    workspaceName: String? = null,
+    onWorkspaceClick: (() -> Unit)? = null,
     onWorkspaceChange: (IncomeWorkspace) -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onBackClick: () -> Unit,
@@ -96,6 +98,7 @@ fun TransactionHistoryScreen(
     onDeleteTransaction: (String) -> Unit
 ) {
     val isTeam = workspaceType == IncomeWorkspace.TEAM
+    val resolvedWorkspaceName = workspaceName ?: if (isTeam) "Team" else "Personal"
 
     var selectedSort by remember(initialSort) { mutableStateOf(initialSort) }
     var pendingSort by remember { mutableStateOf(initialSort) }
@@ -105,6 +108,7 @@ fun TransactionHistoryScreen(
     var selectedYear by remember { mutableIntStateOf(initialCal.get(Calendar.YEAR)) }
     var selectedMonth by remember { mutableIntStateOf(initialCal.get(Calendar.MONTH)) }
 
+    var summaryTransaction by remember { mutableStateOf<IncomeTransaction?>(null) }
     var deleteConfirmTransaction by remember { mutableStateOf<IncomeTransaction?>(null) }
 
     val monthLabelFormatter = remember {
@@ -167,11 +171,15 @@ fun TransactionHistoryScreen(
             .statusBarsPadding()
     ) {
         HomeTopBar(
-            workspaceName = if (isTeam) "Team" else "Personal",
+            workspaceName = resolvedWorkspaceName,
             onWorkspaceClick = {
-                onWorkspaceChange(
-                    if (isTeam) IncomeWorkspace.PERSONAL else IncomeWorkspace.TEAM
-                )
+                if (onWorkspaceClick != null) {
+                    onWorkspaceClick()
+                } else {
+                    onWorkspaceChange(
+                        if (isTeam) IncomeWorkspace.PERSONAL else IncomeWorkspace.TEAM
+                    )
+                }
             },
             onNotificationClick = onNotificationClick
         )
@@ -364,18 +372,18 @@ fun TransactionHistoryScreen(
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 items.forEachIndexed { index, tx ->
                                     if (index > 0) {
-                                        HorizontalDivider(thickness = 1.dp, color = HistoryDivider)
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 1.dp,
+                                            color = HistoryDivider
+                                        )
                                     }
                                     HistoryTransactionRow(
                                         transaction = tx,
+                                        onRowClick = { summaryTransaction = tx },
                                         onEditClick = { onEditTransaction(tx) },
                                         onDeleteClick = { deleteConfirmTransaction = tx }
                                     )
@@ -560,48 +568,258 @@ fun TransactionHistoryScreen(
         }
     }
 
+    // Transaction summary popup (inspired by reference, styled with SyncSpace palette)
+    summaryTransaction?.let { tx ->
+        TransactionSummaryDialog(
+            transaction = tx,
+            workspaceLabel = resolvedWorkspaceName,
+            onDismiss = { summaryTransaction = null },
+            onEditClick = {
+                summaryTransaction = null
+                onEditTransaction(tx)
+            },
+            onDeleteClick = {
+                summaryTransaction = null
+                deleteConfirmTransaction = tx
+            }
+        )
+    }
+
     // Delete confirmation dialog
     deleteConfirmTransaction?.let { tx ->
-        AlertDialog(
-            onDismissRequest = { deleteConfirmTransaction = null },
-            containerColor = Color.White,
-            title = {
-                Text(
-                    text = "Delete transaction?",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = HistoryHeading
-                )
-            },
-            text = {
-                Text(
-                    text = "Remove ${tx.category} (${formatRupiah(tx.amount)}) from your transaction history?",
-                    fontSize = 13.sp,
-                    color = HistorySlate
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteConfirmTransaction = null
-                        onDeleteTransaction(tx.id)
-                    }
-                ) {
-                    Text("Delete", color = HistoryExpenseRed, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmTransaction = null }) {
-                    Text("Cancel", color = HistorySlate)
-                }
+        TransactionDeleteConfirmDialog(
+            transaction = tx,
+            onDismiss = { deleteConfirmTransaction = null },
+            onConfirmDelete = {
+                deleteConfirmTransaction = null
+                onDeleteTransaction(tx.id)
             }
         )
     }
 }
 
 @Composable
-private fun HistoryTransactionRow(
+internal fun TransactionSummaryDialog(
     transaction: IncomeTransaction,
+    workspaceLabel: String,
+    onDismiss: () -> Unit,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit
+) {
+    val (iconRes, iconBgColor) = when (transaction.category.lowercase(Locale.ENGLISH)) {
+        "salary", "business", "investment" -> R.drawable.ic_tx_briefcase to Color(0xFFEEF0FF)
+        "gift" -> R.drawable.ic_tx_heart to Color(0xFFFFF7ED)
+        else -> R.drawable.ic_tx_star to Color(0xFFF0FDF4)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    ambientColor = Color(0x2B211C84),
+                    spotColor = Color(0x2B211C84)
+                )
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White)
+                .border(1.dp, HistoryBorderPeriwinkle, RoundedCornerShape(20.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Top bar: Close on left, Delete & Edit on right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_x_close),
+                        contentDescription = "Close",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFDECEC))
+                            .clickable(onClick = onDeleteClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_delete),
+                            contentDescription = "Delete transaction",
+                            modifier = Modifier.size(18.dp),
+                            colorFilter = ColorFilter.tint(Color(0xFFE3524F))
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(HistoryPrimarySoftBg)
+                            .clickable(onClick = onEditClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_edit),
+                            contentDescription = "Edit transaction",
+                            modifier = Modifier.size(18.dp),
+                            colorFilter = ColorFilter.tint(HistoryPrimary)
+                        )
+                    }
+                }
+            }
+
+            // Inner tinted summary card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(HistoryPageBg)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(iconBgColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = iconRes),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Text(
+                        text = transaction.category,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HistoryHeading
+                    )
+                }
+
+                Text(
+                    text = "+${formatRupiah(transaction.amount)}",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = HistoryIncomeGreen
+                )
+
+                HorizontalDivider(thickness = 1.dp, color = HistoryDivider)
+
+                SummaryDetailRow(label = "Date", value = transaction.date)
+                SummaryDetailRow(label = "Type", value = "Income")
+                SummaryDetailRow(label = "Workspace", value = workspaceLabel)
+                SummaryDetailRow(
+                    label = "Note",
+                    value = transaction.note.ifBlank { "No note" },
+                    isMuted = transaction.note.isBlank()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryDetailRow(
+    label: String,
+    value: String,
+    isMuted: Boolean = false
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = "$label:",
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 13.sp,
+            color = HistorySlate,
+            modifier = Modifier.width(82.dp)
+        )
+
+        Text(
+            text = value,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 13.sp,
+            fontWeight = if (isMuted) FontWeight.Normal else FontWeight.Medium,
+            color = if (isMuted) HistoryMuted else HistoryHeading,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+internal fun TransactionDeleteConfirmDialog(
+    transaction: IncomeTransaction,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        title = {
+            Text(
+                text = "Delete transaction?",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = HistoryHeading
+            )
+        },
+        text = {
+            Text(
+                text = "Remove ${transaction.category} (${formatRupiah(transaction.amount)}) from your transaction history?",
+                fontSize = 13.sp,
+                color = HistorySlate
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirmDelete) {
+                Text("Delete", color = HistoryExpenseRed, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = HistorySlate)
+            }
+        }
+    )
+}
+
+@Composable
+internal fun HistoryTransactionRow(
+    transaction: IncomeTransaction,
+    onRowClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
@@ -617,18 +835,14 @@ private fun HistoryTransactionRow(
         "Income \u00B7 ${transaction.category}"
     }
 
-    val actionPanelWidth = 64.dp
+    val actionPanelWidth = 72.dp
     val actionWidthDp = actionPanelWidth * 2
     val actionWidthPx = with(LocalDensity.current) { actionWidthDp.toPx() }
     val offsetX = remember(transaction.id) { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-    ) {
-        // Flush full-height Edit & Delete icon panels behind the row
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Full-height edge-to-edge Edit & Delete icon panels behind the row
         Row(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -652,7 +866,7 @@ private fun HistoryTransactionRow(
                 Image(
                     painter = painterResource(id = R.drawable.ic_edit),
                     contentDescription = "Edit transaction",
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(20.dp),
                     colorFilter = ColorFilter.tint(HistoryPrimary)
                 )
             }
@@ -673,13 +887,13 @@ private fun HistoryTransactionRow(
                 Image(
                     painter = painterResource(id = R.drawable.ic_delete),
                     contentDescription = "Delete transaction",
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(20.dp),
                     colorFilter = ColorFilter.tint(Color.White)
                 )
             }
         }
 
-        // Foreground swipeable transaction row
+        // Foreground swipeable transaction row (owns its own padding so back panels span full box)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -716,9 +930,11 @@ private fun HistoryTransactionRow(
                         scope.launch {
                             offsetX.animateTo(0f, animationSpec = spring())
                         }
+                    } else {
+                        onRowClick()
                     }
                 }
-                .padding(vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {

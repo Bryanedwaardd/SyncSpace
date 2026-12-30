@@ -76,12 +76,15 @@ private val DetailCardBlueLight = Color(0xFF666EE9)
 fun SavingGoalDetailScreen(
     goal: SavingsGoalItem,
     workspaceType: IncomeWorkspace,
+    workspaceName: String? = null,
+    onWorkspaceClick: (() -> Unit)? = null,
     onWorkspaceChange: (IncomeWorkspace) -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onBackClick: () -> Unit,
     onSaveContribution: (amount: Long, date: String, note: String) -> Unit
 ) {
     val isTeam = workspaceType == IncomeWorkspace.TEAM
+    val resolvedWorkspaceName = workspaceName ?: if (isTeam) "Team" else "Personal"
 
     val dateFormatter = remember {
         SimpleDateFormat("MMM d, yyyy", Locale.ENGLISH).apply {
@@ -122,11 +125,15 @@ fun SavingGoalDetailScreen(
             .statusBarsPadding()
     ) {
         HomeTopBar(
-            workspaceName = if (isTeam) "Team" else "Personal",
+            workspaceName = resolvedWorkspaceName,
             onWorkspaceClick = {
-                onWorkspaceChange(
-                    if (isTeam) IncomeWorkspace.PERSONAL else IncomeWorkspace.TEAM
-                )
+                if (onWorkspaceClick != null) {
+                    onWorkspaceClick()
+                } else {
+                    onWorkspaceChange(
+                        if (isTeam) IncomeWorkspace.PERSONAL else IncomeWorkspace.TEAM
+                    )
+                }
             },
             onNotificationClick = onNotificationClick
         )

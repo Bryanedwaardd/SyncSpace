@@ -31,6 +31,10 @@ import com.example.syncspace.ui.screens.AddSavingGoalScreen
 import com.example.syncspace.ui.screens.IncomeWorkspace
 import com.example.syncspace.ui.screens.SavingGoalDetailScreen
 import com.example.syncspace.ui.screens.SavingsGoalItem
+import com.example.syncspace.ui.components.TeamMember
+import com.example.syncspace.ui.components.WorkspaceDialogHost
+import com.example.syncspace.ui.components.WorkspaceItem
+import com.example.syncspace.ui.components.WorkspaceModalState
 import com.example.syncspace.ui.screens.TransactionHistoryScreen
 import com.example.syncspace.ui.screens.TransactionSort
 import com.example.syncspace.ui.screens.formatRupiah
@@ -60,10 +64,24 @@ fun AppNavigation() {
     var activeWorkspace by remember {
         mutableStateOf(IncomeWorkspace.PERSONAL)
     }
+    var workspaceModalState by remember { mutableStateOf(WorkspaceModalState.None) }
+    val workspaces = remember {
+        mutableStateListOf(
+            WorkspaceItem(
+                id = "personal",
+                name = "Personal",
+                role = "Owner",
+                memberCount = 1
+            )
+        )
+    }
+    var selectedWorkspaceId by remember { mutableStateOf("personal") }
+    val selectedWorkspaceItem = workspaces.firstOrNull { it.id == selectedWorkspaceId } ?: workspaces.first()
     val incomeTransactions = remember { mutableStateListOf<IncomeTransaction>() }
     val savingsGoals = remember { mutableStateListOf<SavingsGoalItem>() }
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var editingIncomeTransaction by remember { mutableStateOf<IncomeTransaction?>(null) }
+    var editingFromScreen by remember { mutableStateOf(Screen.TransactionHistory) }
     var historyInitialSort by remember { mutableStateOf(TransactionSort.INCOME) }
     var userEmail by remember { mutableStateOf("") }
     var loggedInUserName by remember { mutableStateOf("") }
@@ -263,6 +281,8 @@ fun AppNavigation() {
             )
             Screen.IncomeTracker -> IncomeTrackerScreen(
                 workspaceType = activeWorkspace,
+                workspaceName = selectedWorkspaceItem.name,
+                onWorkspaceClick = { workspaceModalState = WorkspaceModalState.Select },
                 transactions = incomeTransactions,
                 savingsGoals = savingsGoals,
                 onWorkspaceChange = { selectedWorkspace ->
@@ -282,6 +302,19 @@ fun AppNavigation() {
                 onViewHistoryClick = {
                     historyInitialSort = TransactionSort.INCOME
                     currentScreen = Screen.TransactionHistory
+                },
+                onEditTransaction = { tx ->
+                    editingIncomeTransaction = tx
+                    editingFromScreen = Screen.IncomeTracker
+                    currentScreen = Screen.AddIncome
+                },
+                onDeleteTransaction = { txId ->
+                    incomeTransactions.removeAll { it.id == txId }
+                    Toast.makeText(
+                        context,
+                        "Transaction deleted",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             )
 
@@ -291,7 +324,7 @@ fun AppNavigation() {
                 onBackClick = {
                     val wasEditing = editingIncomeTransaction != null
                     editingIncomeTransaction = null
-                    currentScreen = if (wasEditing) Screen.TransactionHistory else Screen.IncomeTracker
+                    currentScreen = if (wasEditing) editingFromScreen else Screen.IncomeTracker
                 },
                 onSave = { amount, category, date, note ->
                     val editing = editingIncomeTransaction
@@ -312,7 +345,7 @@ fun AppNavigation() {
                             "Income updated: ${formatRupiah(amount)}",
                             Toast.LENGTH_SHORT
                         ).show()
-                        currentScreen = Screen.TransactionHistory
+                        currentScreen = editingFromScreen
                     } else {
                         incomeTransactions.add(
                             0,
@@ -337,6 +370,8 @@ fun AppNavigation() {
 
             Screen.AddGoal -> AddSavingGoalScreen(
                 workspaceType = activeWorkspace,
+                workspaceName = selectedWorkspaceItem.name,
+                onWorkspaceClick = { workspaceModalState = WorkspaceModalState.Select },
                 onWorkspaceChange = { selectedWorkspace ->
                     activeWorkspace = selectedWorkspace
                 },
@@ -360,6 +395,8 @@ fun AppNavigation() {
                     SavingGoalDetailScreen(
                         goal = activeGoal,
                         workspaceType = activeWorkspace,
+                        workspaceName = selectedWorkspaceItem.name,
+                        onWorkspaceClick = { workspaceModalState = WorkspaceModalState.Select },
                         onWorkspaceChange = { selectedWorkspace ->
                             activeWorkspace = selectedWorkspace
                         },
@@ -387,6 +424,8 @@ fun AppNavigation() {
             }
             Screen.TransactionHistory -> TransactionHistoryScreen(
                 workspaceType = activeWorkspace,
+                workspaceName = selectedWorkspaceItem.name,
+                onWorkspaceClick = { workspaceModalState = WorkspaceModalState.Select },
                 transactions = incomeTransactions,
                 initialSort = historyInitialSort,
                 onWorkspaceChange = { selectedWorkspace ->
@@ -397,6 +436,7 @@ fun AppNavigation() {
                 },
                 onEditTransaction = { tx ->
                     editingIncomeTransaction = tx
+                    editingFromScreen = Screen.TransactionHistory
                     currentScreen = Screen.AddIncome
                 },
                 onDeleteTransaction = { txId ->
@@ -410,6 +450,79 @@ fun AppNavigation() {
             )
         }
     }
+
+    WorkspaceDialogHost(
+        modalState = workspaceModalState,
+        workspaces = workspaces,
+        selectedWorkspaceId = selectedWorkspaceId,
+        onDismiss = { workspaceModalState = WorkspaceModalState.None },
+        onSelectWorkspace = { workspace ->
+            selectedWorkspaceId = workspace.id
+            activeWorkspace = if (workspace.isTeam) IncomeWorkspace.TEAM else IncomeWorkspace.PERSONAL
+            workspaceModalState = WorkspaceModalState.None
+        },
+        onOpenCreate = { workspaceModalState = WorkspaceModalState.Create },
+        onOpenJoin = { workspaceModalState = WorkspaceModalState.Join },
+        onCreateWorkspace = { _, _, _, _ -> },
+        onCreateWorkspaceWithDetails = { name, calendarEnabled, tasksEnabled, financeEnabled, photoUri, requireAdminApproval ->
+            val newId = "ws_${System.currentTimeMillis()}"
+            val owner = TeamMember(
+                id = "member_owner_$newId",
+                name = loggedInUserName.ifBlank { "Username" },
+                email = userEmail.ifBlank { "user@syncspace.app" },
+                role = "Admin",
+                isCurrentUser = true
+            )
+            workspaces.add(
+                WorkspaceItem(
+                    id = newId,
+                    name = name,
+                    role = "Admin",
+                    memberCount = 1,
+                    isTeam = true,
+                    calendarEnabled = calendarEnabled,
+                    tasksEnabled = tasksEnabled,
+                    financeEnabled = financeEnabled,
+                    members = listOf(owner),
+                    photoUri = photoUri,
+                    requireAdminApproval = requireAdminApproval
+                )
+            )
+            selectedWorkspaceId = newId
+            activeWorkspace = IncomeWorkspace.TEAM
+            workspaceModalState = WorkspaceModalState.None
+            Toast.makeText(context, "Workspace \"$name\" created!", Toast.LENGTH_SHORT).show()
+        },
+        onJoinWorkspace = { code ->
+            val normalizedCode = code.trim().uppercase()
+            val existing = workspaces.firstOrNull {
+                it.isTeam && it.inviteCode.equals(normalizedCode, ignoreCase = true)
+            }
+            if (existing != null) {
+                selectedWorkspaceId = existing.id
+                activeWorkspace = IncomeWorkspace.TEAM
+                workspaceModalState = WorkspaceModalState.None
+                Toast.makeText(context, "Switched to \"${existing.name}\"!", Toast.LENGTH_SHORT).show()
+            } else {
+                val newId = "ws_join_${System.currentTimeMillis()}"
+                val joinedName = "Workspace $normalizedCode"
+                workspaces.add(
+                    WorkspaceItem(
+                        id = newId,
+                        name = joinedName,
+                        role = "Member",
+                        memberCount = 2,
+                        isTeam = true,
+                        inviteCode = normalizedCode
+                    )
+                )
+                selectedWorkspaceId = newId
+                activeWorkspace = IncomeWorkspace.TEAM
+                workspaceModalState = WorkspaceModalState.None
+                Toast.makeText(context, "Joined workspace ($normalizedCode)!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    )
 }
 
 
