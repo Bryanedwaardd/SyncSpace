@@ -77,8 +77,10 @@ fun AppNavigation() {
     }
     var selectedWorkspaceId by remember { mutableStateOf("personal") }
     val selectedWorkspaceItem = workspaces.firstOrNull { it.id == selectedWorkspaceId } ?: workspaces.first()
-    val incomeTransactions = remember { mutableStateListOf<IncomeTransaction>() }
-    val savingsGoals = remember { mutableStateListOf<SavingsGoalItem>() }
+    val incomeTransactionsByWorkspace = remember { mutableStateMapOf<String, List<IncomeTransaction>>() }
+    val savingsGoalsByWorkspace = remember { mutableStateMapOf<String, List<SavingsGoalItem>>() }
+    val incomeTransactions = incomeTransactionsByWorkspace[selectedWorkspaceId].orEmpty()
+    val savingsGoals = savingsGoalsByWorkspace[selectedWorkspaceId].orEmpty()
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var editingIncomeTransaction by remember { mutableStateOf<IncomeTransaction?>(null) }
     var editingFromScreen by remember { mutableStateOf(Screen.TransactionHistory) }
@@ -309,7 +311,8 @@ fun AppNavigation() {
                     currentScreen = Screen.AddIncome
                 },
                 onDeleteTransaction = { txId ->
-                    incomeTransactions.removeAll { it.id == txId }
+                    incomeTransactionsByWorkspace[selectedWorkspaceId] =
+                        incomeTransactions.filterNot { it.id == txId }
                     Toast.makeText(
                         context,
                         "Transaction deleted",
@@ -320,6 +323,7 @@ fun AppNavigation() {
 
             Screen.AddIncome -> AddIncomeScreen(
                 workspaceType = activeWorkspace,
+                workspaceName = selectedWorkspaceItem.name,
                 initialTransaction = editingIncomeTransaction,
                 onBackClick = {
                     val wasEditing = editingIncomeTransaction != null
@@ -329,16 +333,20 @@ fun AppNavigation() {
                 onSave = { amount, category, date, note ->
                     val editing = editingIncomeTransaction
                     if (editing != null) {
-                        val index = incomeTransactions.indexOfFirst { it.id == editing.id }
-                        if (index >= 0) {
-                            incomeTransactions[index] = editing.copy(
-                                title = category,
-                                category = category,
-                                amount = amount,
-                                date = date,
-                                note = note.trim()
-                            )
-                        }
+                        incomeTransactionsByWorkspace[selectedWorkspaceId] =
+                            incomeTransactions.map { existing ->
+                                if (existing.id == editing.id) {
+                                    editing.copy(
+                                        title = category,
+                                        category = category,
+                                        amount = amount,
+                                        date = date,
+                                        note = note.trim()
+                                    )
+                                } else {
+                                    existing
+                                }
+                            }
                         editingIncomeTransaction = null
                         Toast.makeText(
                             context,
@@ -347,17 +355,19 @@ fun AppNavigation() {
                         ).show()
                         currentScreen = editingFromScreen
                     } else {
-                        incomeTransactions.add(
-                            0,
-                            IncomeTransaction(
-                                id = "tx_${System.currentTimeMillis()}",
-                                title = category,
-                                category = category,
-                                amount = amount,
-                                date = date,
-                                note = note.trim()
-                            )
+                        val isTeamWs = selectedWorkspaceItem.isTeam
+                        val newTx = IncomeTransaction(
+                            id = "tx_${System.currentTimeMillis()}",
+                            title = category,
+                            category = category,
+                            amount = amount,
+                            date = date,
+                            note = note.trim(),
+                            addedByName = if (isTeamWs) loggedInUserName.ifBlank { "you" } else "",
+                            addedByRole = if (isTeamWs) selectedWorkspaceItem.role else ""
                         )
+                        incomeTransactionsByWorkspace[selectedWorkspaceId] =
+                            listOf(newTx) + incomeTransactions
                         Toast.makeText(
                             context,
                             "Income added: ${formatRupiah(amount)}",
@@ -379,7 +389,8 @@ fun AppNavigation() {
                     currentScreen = Screen.IncomeTracker
                 },
                 onCreateGoal = { newGoal ->
-                    savingsGoals.add(0, newGoal)
+                    savingsGoalsByWorkspace[selectedWorkspaceId] =
+                        listOf(newGoal) + savingsGoals
                     Toast.makeText(
                         context,
                         "Saving goal created: ${newGoal.title}",
@@ -404,12 +415,14 @@ fun AppNavigation() {
                             currentScreen = Screen.IncomeTracker
                         },
                         onSaveContribution = { amount, _, _ ->
-                            val index = savingsGoals.indexOfFirst { it.id == activeGoal.id }
-                            if (index >= 0) {
-                                savingsGoals[index] = savingsGoals[index].copy(
-                                    currentAmount = savingsGoals[index].currentAmount + amount
-                                )
-                            }
+                            savingsGoalsByWorkspace[selectedWorkspaceId] =
+                                savingsGoals.map { goal ->
+                                    if (goal.id == activeGoal.id) {
+                                        goal.copy(currentAmount = goal.currentAmount + amount)
+                                    } else {
+                                        goal
+                                    }
+                                }
                             Toast.makeText(
                                 context,
                                 "Saved ${formatRupiah(amount)} to ${activeGoal.title}",
@@ -440,7 +453,8 @@ fun AppNavigation() {
                     currentScreen = Screen.AddIncome
                 },
                 onDeleteTransaction = { txId ->
-                    incomeTransactions.removeAll { it.id == txId }
+                    incomeTransactionsByWorkspace[selectedWorkspaceId] =
+                        incomeTransactions.filterNot { it.id == txId }
                     Toast.makeText(
                         context,
                         "Transaction deleted",

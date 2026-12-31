@@ -383,6 +383,7 @@ fun TransactionHistoryScreen(
                                     }
                                     HistoryTransactionRow(
                                         transaction = tx,
+                                        isTeam = isTeam,
                                         onRowClick = { summaryTransaction = tx },
                                         onEditClick = { onEditTransaction(tx) },
                                         onDeleteClick = { deleteConfirmTransaction = tx }
@@ -573,6 +574,7 @@ fun TransactionHistoryScreen(
         TransactionSummaryDialog(
             transaction = tx,
             workspaceLabel = resolvedWorkspaceName,
+            isTeam = isTeam,
             onDismiss = { summaryTransaction = null },
             onEditClick = {
                 summaryTransaction = null
@@ -602,6 +604,7 @@ fun TransactionHistoryScreen(
 internal fun TransactionSummaryDialog(
     transaction: IncomeTransaction,
     workspaceLabel: String,
+    isTeam: Boolean = false,
     onDismiss: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
@@ -739,6 +742,26 @@ internal fun TransactionSummaryDialog(
                 SummaryDetailRow(label = "Date", value = transaction.date)
                 SummaryDetailRow(label = "Type", value = "Income")
                 SummaryDetailRow(label = "Workspace", value = workspaceLabel)
+                if (isTeam && transaction.addedByName.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Added by:",
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 13.sp,
+                            color = HistorySlate,
+                            modifier = Modifier.width(82.dp)
+                        )
+                        ContributorBadgeRow(
+                            name = transaction.addedByName,
+                            role = transaction.addedByRole,
+                            photoUri = transaction.addedByPhotoUri
+                        )
+                    }
+                }
                 SummaryDetailRow(
                     label = "Note",
                     value = transaction.note.ifBlank { "No note" },
@@ -819,6 +842,7 @@ internal fun TransactionDeleteConfirmDialog(
 @Composable
 internal fun HistoryTransactionRow(
     transaction: IncomeTransaction,
+    isTeam: Boolean = false,
     onRowClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit
@@ -954,26 +978,59 @@ internal fun HistoryTransactionRow(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(if (isTeam) 4.dp else 3.dp)
             ) {
                 Text(
                     text = transaction.category,
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 13.sp,
+                    fontSize = if (isTeam) 14.sp else 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = HistoryHeading,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Text(
-                    text = subtitle,
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 11.sp,
-                    color = HistoryMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (isTeam) {
+                    val shortDate = remember(transaction.date) {
+                        val parser = SimpleDateFormat("MMM d, yyyy", Locale.ENGLISH).apply {
+                            timeZone = TimeZone.getTimeZone("UTC")
+                        }
+                        val shortFmt = SimpleDateFormat("MMM d", Locale.ENGLISH).apply {
+                            timeZone = TimeZone.getTimeZone("UTC")
+                        }
+                        runCatching { parser.parse(transaction.date)?.let { shortFmt.format(it) } }
+                            .getOrNull() ?: transaction.date
+                    }
+                    val detailLine = if (transaction.note.isNotBlank()) {
+                        "$shortDate \u00B7 ${transaction.note}"
+                    } else {
+                        shortDate
+                    }
+
+                    ContributorBadgeRow(
+                        name = transaction.addedByName.ifBlank { "you" },
+                        role = transaction.addedByRole,
+                        photoUri = transaction.addedByPhotoUri
+                    )
+
+                    Text(
+                        text = detailLine,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 11.sp,
+                        color = HistorySlate,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Text(
+                        text = subtitle,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 11.sp,
+                        color = HistoryMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Text(
@@ -984,6 +1041,62 @@ internal fun HistoryTransactionRow(
                 color = HistoryIncomeGreen
             )
         }
+    }
+}
+
+@Composable
+private fun ContributorBadgeRow(
+    name: String,
+    role: String,
+    photoUri: String?
+) {
+    val labelText = buildString {
+        append("Added by ")
+        append(name)
+        if (role.isNotBlank()) {
+            append(" \u00B7 ")
+            append(role)
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        if (!photoUri.isNullOrBlank()) {
+            AvatarCircle(
+                photoUri = photoUri,
+                size = 20.dp,
+                onClick = {}
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(HistoryPrimarySoftBg)
+                    .border(0.75.dp, HistoryBorderPeriwinkle, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = name.trim().take(1).uppercase(Locale.ENGLISH),
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = HistoryPrimary
+                )
+            }
+        }
+
+        Text(
+            text = labelText,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Normal,
+            color = HistorySlate,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

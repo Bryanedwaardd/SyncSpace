@@ -36,6 +36,7 @@ import java.util.TimeZone
 @Composable
 fun AddIncomeScreen(
     workspaceType: IncomeWorkspace,
+    workspaceName: String? = null,
     initialTransaction: IncomeTransaction? = null,
     onBackClick: () -> Unit,
     onSave: (
@@ -46,11 +47,50 @@ fun AddIncomeScreen(
     ) -> Unit
 ) {
     val isEditing = initialTransaction != null
+    val isTeam = workspaceType == IncomeWorkspace.TEAM
+    val resolvedWorkspaceName = workspaceName ?: if (isTeam) "Team" else "Personal"
+    val customOptionLabel = "Other (Custom)"
+    val categories = remember(isTeam) {
+        if (isTeam) {
+            listOf(
+                "Sponsorship",
+                "Sales Revenue",
+                "Client Payment",
+                "Investment / Funding",
+                "Grant / Donation",
+                "Partnership",
+                customOptionLabel
+            )
+        } else {
+            listOf(
+                "Salary",
+                "Freelance",
+                "Business",
+                "Investment",
+                "Gift",
+                customOptionLabel
+            )
+        }
+    }
+
     var amount by remember(initialTransaction?.id) {
         mutableStateOf(initialTransaction?.amount?.toString() ?: "")
     }
-    var category by remember(initialTransaction?.id) {
-        mutableStateOf(initialTransaction?.category ?: "Salary")
+    var category by remember(initialTransaction?.id, isTeam) {
+        val initialCat = initialTransaction?.category
+        mutableStateOf(
+            when {
+                initialCat == null -> categories.first()
+                initialCat in categories -> initialCat
+                else -> customOptionLabel
+            }
+        )
+    }
+    var customCategory by remember(initialTransaction?.id, isTeam) {
+        val initialCat = initialTransaction?.category
+        mutableStateOf(
+            if (initialCat != null && initialCat !in categories) initialCat else ""
+        )
     }
     var date by remember(initialTransaction?.id) {
         mutableStateOf(initialTransaction?.date ?: "")
@@ -70,23 +110,21 @@ fun AddIncomeScreen(
         }
     }
 
-    val categories = listOf(
-        "Salary",
-        "Freelance",
-        "Business",
-        "Investment",
-        "Gift",
-        "Other"
-    )
+    val isUsingCustomCategory = category == customOptionLabel
+    val resolvedCategory = if (isUsingCustomCategory) customCategory.trim() else category
 
     val isValidAmount = amount.toLongOrNull()?.let {
         it > 0
     } ?: false
+    val isValidCategory = resolvedCategory.isNotBlank()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF7F8FA))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
     ) {
         // APP HEADER
@@ -106,9 +144,7 @@ fun AddIncomeScreen(
             )
 
             Text(
-                text = if (
-                    workspaceType == IncomeWorkspace.TEAM
-                ) "CompostMind" else "Personal",
+                text = resolvedWorkspaceName,
                 fontSize = 12.sp,
                 color = Color.Black
             )
@@ -212,6 +248,11 @@ fun AddIncomeScreen(
                             ),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color(0xFF211C84),
+                                unfocusedTextColor = Color(0xFF211C84),
+                                cursorColor = Color(0xFF211C84),
+                                focusedPlaceholderColor = Color(0xFF9CA3AF),
+                                unfocusedPlaceholderColor = Color(0xFF9CA3AF),
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent,
                                 focusedContainerColor = Color.Transparent,
@@ -297,8 +338,39 @@ fun AddIncomeScreen(
                     }
                 }
 
+                if (isUsingCustomCategory) {
+                    OutlinedTextField(
+                        value = customCategory,
+                        onValueChange = { customCategory = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = {
+                            Text(
+                                text = "Enter custom category (e.g. Merchandise)",
+                                color = Color(0xFF9CA3AF)
+                            )
+                        },
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 15.sp,
+                            color = Color(0xFF1F2B3A)
+                        ),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color(0xFF1F2B3A),
+                            unfocusedTextColor = Color(0xFF1F2B3A),
+                            cursorColor = Color(0xFF211C84),
+                            focusedPlaceholderColor = Color(0xFF9CA3AF),
+                            unfocusedPlaceholderColor = Color(0xFF9CA3AF),
+                            focusedBorderColor = Color(0xFF4D55CC),
+                            unfocusedBorderColor = Color(0xFFEAECF0),
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                }
+
                 Text(
-                    text = "Select a category for this income.",
+                    text = "Choose a category or select Other (Custom) to type your own.",
                     fontSize = 12.sp,
                     color = Color(0xFF4B5563)
                 )
@@ -388,10 +460,22 @@ fun AddIncomeScreen(
                         .fillMaxWidth()
                         .height(90.dp),
                     placeholder = {
-                        Text("Add a short description")
+                        Text(
+                            text = "Add a short description",
+                            color = Color(0xFF9CA3AF)
+                        )
                     },
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = 15.sp,
+                        color = Color(0xFF1F2B3A)
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color(0xFF1F2B3A),
+                        unfocusedTextColor = Color(0xFF1F2B3A),
+                        cursorColor = Color(0xFF211C84),
+                        focusedPlaceholderColor = Color(0xFF9CA3AF),
+                        unfocusedPlaceholderColor = Color(0xFF9CA3AF),
                         focusedBorderColor = Color(0xFF4D55CC),
                         unfocusedBorderColor = Color(0xFFEAECF0),
                         focusedContainerColor = Color.White,
@@ -405,12 +489,12 @@ fun AddIncomeScreen(
                 onClick = {
                     onSave(
                         amount.toLong(),
-                        category,
+                        resolvedCategory,
                         date,
                         note
                     )
                 },
-                enabled = isValidAmount && date.isNotBlank(),
+                enabled = isValidAmount && isValidCategory && date.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),

@@ -68,7 +68,10 @@ data class IncomeTransaction(
     val category: String,
     val amount: Long,
     val date: String,
-    val note: String = ""
+    val note: String = "",
+    val addedByName: String = "",
+    val addedByRole: String = "",
+    val addedByPhotoUri: String? = null
 )
 
 data class SavingsGoalItem(
@@ -210,7 +213,7 @@ fun IncomeTrackerScreen(
             // PAGE TITLE
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Finance Tracker",
+                    text = if (isTeam) "Team Finance" else "Finance Tracker",
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -218,7 +221,11 @@ fun IncomeTrackerScreen(
                 )
 
                 Text(
-                    text = currentMonthLabel,
+                    text = if (isTeam) {
+                        "Every transaction, together \u00B7 $currentMonthLabel"
+                    } else {
+                        currentMonthLabel
+                    },
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 13.sp,
                     color = SlateGray
@@ -275,7 +282,11 @@ fun IncomeTrackerScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Total Income \u00B7 $currentMonthShort",
+                        text = if (isTeam) {
+                            "Total Team Income \u00B7 $currentMonthShort"
+                        } else {
+                            "Total Income \u00B7 $currentMonthShort"
+                        },
                         fontFamily = FontFamily.SansSerif,
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 13.sp,
@@ -534,6 +545,7 @@ fun IncomeTrackerScreen(
                                 }
                                 HistoryTransactionRow(
                                     transaction = tx,
+                                    isTeam = isTeam,
                                     onRowClick = { summaryTransaction = tx },
                                     onEditClick = { onEditTransaction(tx) },
                                     onDeleteClick = { deleteConfirmTransaction = tx }
@@ -571,6 +583,7 @@ fun IncomeTrackerScreen(
         TransactionSummaryDialog(
             transaction = tx,
             workspaceLabel = resolvedWorkspaceName,
+            isTeam = isTeam,
             onDismiss = { summaryTransaction = null },
             onEditClick = {
                 summaryTransaction = null
